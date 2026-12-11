@@ -6,10 +6,10 @@
 #      需要 token: OPENCELLID_TOKEN 环境变量, 或 ~/.opencellid.token 文件. 每文件每天限下载 2 次.
 #   2. OpenCellID 2021 快照的公开镜像(ClickHouse 文档数据集, CC BY-SA 4.0):
 #      https://datasets-documentation.s3.amazonaws.com/cell_towers/cell_towers.csv.xz
-#      原文件约 686MB, 流式解压后只保留 GSM/LTE 与默认覆盖 MCC(脚本内 MCCS), 不整存.
+#      原文件约 686MB, 流式解压后只保留 GSM/LTE/NR 与默认覆盖 MCC(脚本内 MCCS), 不整存.
 #   3. Mozilla Location Service 最终导出(CC0, 全球):
 #      https://d2koia3g127518.cloudfront.net/final_export/MLS-full-cell-export-final.csv.gz
-#      原文件约 300MB, 流式解压后只保留 GSM/LTE 与默认覆盖 MCC, 不整存.
+#      原文件约 300MB, 流式解压后只保留 GSM/LTE/NR 与默认覆盖 MCC, 不整存.
 # MCCS 环境变量(空格分隔, 默认 "460 238 240")只用于 2/3 的落盘筛选; 全量清洗时改 clean-data.sh 的 MCC 参数.
 set -uo pipefail
 
@@ -52,14 +52,14 @@ else
         "$OUT/cell_towers.csv.gz" "opencellid-world"
 fi
 
-# 按 MCC 从流中筛选 GSM/LTE 行(保留表头行)
+# 按 MCC 从流中筛选 GSM/LTE/NR 行(保留表头行)
 filter_mcc() {
     awk -F',' -v mccs="$MCCS" '
         BEGIN { n = split(mccs, a, " "); for (i = 1; i <= n; i++) want[a[i]] = 1 }
         NR == 1 && $1 ~ /radio/ { print; next }
         {
             r = $1; gsub(/"/, "", r); m = $2; gsub(/"/, "", m)
-            if ((r == "GSM" || r == "LTE" || r == "gsm" || r == "lte") && (m in want)) print
+            if ((r == "GSM" || r == "LTE" || r == "NR" || r == "gsm" || r == "lte" || r == "nr") && (m in want)) print
         }'
 }
 

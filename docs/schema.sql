@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS public.cell_location (
     lon double precision NOT NULL,
     range_m integer NOT NULL,
     CONSTRAINT cell_location_pkey PRIMARY KEY (radio, mcc, mnc, lac, cell_id),
-    CONSTRAINT cell_location_radio_check CHECK ((radio = ANY (ARRAY['gsm'::text, 'lte'::text])))
+    CONSTRAINT cell_location_radio_check CHECK ((radio = ANY (ARRAY['gsm'::text, 'lte'::text, 'nr'::text])))
 );
 
 -- 导入数据里没有的小区向外部位置服务逐个补查的结果; lat、lon、range_m 都为空表示查不到, checked_at 用来决定查不到的何时再问
@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS public.cell_lookup (
     range_m integer,
     checked_at timestamp with time zone NOT NULL,
     CONSTRAINT cell_lookup_pkey PRIMARY KEY (radio, mcc, mnc, lac, cell_id),
-    CONSTRAINT cell_lookup_radio_check CHECK ((radio = ANY (ARRAY['gsm'::text, 'lte'::text]))),
+    CONSTRAINT cell_lookup_radio_check CHECK ((radio = ANY (ARRAY['gsm'::text, 'lte'::text, 'nr'::text]))),
     CONSTRAINT cell_lookup_found_check CHECK ((((lat IS NULL) = (lon IS NULL)) AND ((lat IS NULL) = (range_m IS NULL))))
 );
 

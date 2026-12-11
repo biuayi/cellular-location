@@ -67,7 +67,7 @@ func mergeCells(out, mccList, asOfText string, files []string) error {
 	fmt.Fprintln(os.Stdout, "as of", asOf.Format(time.DateOnly))
 	fmt.Fprintln(os.Stdout, "kept:")
 	printCellCounts(merged.Kept)
-	fmt.Fprintln(os.Stdout, "dropped, same LTE cell in another area with a newer update:")
+	fmt.Fprintln(os.Stdout, "dropped, same LTE/NR cell in another area with a newer update:")
 	printCellCounts(merged.Renumbered)
 	fmt.Fprintln(os.Stdout, "dropped, old cell over 100 km from the fresh cells of its area:")
 	printCellCounts(merged.Relocated)
@@ -79,6 +79,6 @@ func mergeCells(out, mccList, asOfText string, files []string) error {
 
 func printCellCounts(counts []location.Imported) {
 	for _, n := range counts {
-		fmt.Fprintf(os.Stdout, "MCC %d: GSM %d, LTE %d\n", n.MCC, n.GSM, n.LTE)
+		fmt.Fprintf(os.Stdout, "MCC %d: GSM %d, LTE %d, NR %d\n", n.MCC, n.GSM, n.LTE, n.NR)
 	}
 }

@@ -25,7 +25,7 @@ store := memorystore.New() // 或你自己的 SiteStore + CellLookupStore 实现
 ctx := context.Background()
 
 // 1. 离线导入: 按 MCC 整批替换
-_, err := location.ImportFiles(ctx, store, []string{"merged.csv.gz"})
+_, err := location.ImportFiles(ctx, store, []string{"verdon/460/1/data.csv.gz"})
 
 // 2. 定位: 服务小区与邻区 + 可选同设备历史会话(借邻区)
 network := &location.SessionNetwork{RAT: "lte", MCC: "460", MNC: "01"}
@@ -55,5 +55,5 @@ go run ./cmd/merge-cells -merge-cells merged.csv.gz -cells-mcc 460,238,240 \
 
 ```sh
 scripts/download-data.sh   # OpenCellID 当前版 + 2021 快照镜像 + Mozilla 最终导出, 落到 verdon/
-scripts/clean-data.sh      # 合并清洗全部原始文件 -> verdon/merged.csv.gz
+scripts/clean-data.sh      # 清洗全球原始文件 -> verdon/<mcc>/<mnc>/data.csv.gz
 ```

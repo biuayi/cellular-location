@@ -20,8 +20,8 @@ import (
 
 // Imported 是一个 MCC 的小区数, 按制式分
 type Imported struct {
-	MCC      int
-	GSM, LTE int
+	MCC          int
+	GSM, LTE, NR int
 }
 
 // 合并清洗的阈值, 只在合并时用
@@ -35,7 +35,7 @@ const (
 // Merged 是一次合并的小区数, 各项按 MCC 排
 type Merged struct {
 	Kept []Imported
-	// Renumbered 是同一 MCC、MNC 下同一 LTE 小区号出现在多个位置区时丢掉的较旧记录
+	// Renumbered 是同一 MCC、MNC 下同一 LTE/NR 小区号出现在多个位置区时丢掉的较旧记录
 	Renumbered []Imported
 	// Relocated 是离同一位置区新小区中心太远而丢掉的旧小区
 	Relocated []Imported
@@ -108,7 +108,7 @@ func readFiles(paths []string, mccs []int) (map[int]*cellSet, error) {
 		}
 	}
 	if len(sets) == 0 {
-		return nil, fmt.Errorf("location: 文件里没有可导入的 GSM 或 LTE 小区")
+		return nil, fmt.Errorf("location: 文件里没有可导入的 GSM、LTE 或 NR 小区")
 	}
 	return sets, nil
 }
@@ -172,7 +172,7 @@ func (s *cellSet) rows() []CellSiteRow {
 	return out
 }
 
-// clean 丢掉同一 LTE 小区号在其他位置区的较旧记录, 再丢掉离同一位置区新小区中心太远的旧小区; fresh 及以后更新过的是新小区
+// clean 丢掉同一 LTE/NR 小区号在其他位置区的较旧记录, 再丢掉离同一位置区新小区中心太远的旧小区; fresh 及以后更新过的是新小区
 func (s *cellSet) clean(fresh int64) (renumbered, relocated []cell) {
 	type id struct {
 		mnc    int
@@ -181,13 +181,13 @@ func (s *cellSet) clean(fresh int64) (renumbered, relocated []cell) {
 	newest := map[id]int{}
 	for i, c := range s.cells {
 		k := id{c.MNC, c.CellID}
-		if j, ok := newest[k]; c.RAT == "lte" && (!ok || c.updated >= s.cells[j].updated) {
+		if j, ok := newest[k]; (c.RAT == "lte" || c.RAT == "nr") && (!ok || c.updated >= s.cells[j].updated) {
 			newest[k] = i
 		}
 	}
 	var kept []cell
 	for i, c := range s.cells {
-		if c.RAT == "lte" && newest[id{c.MNC, c.CellID}] != i {
+		if (c.RAT == "lte" || c.RAT == "nr") && newest[id{c.MNC, c.CellID}] != i {
 			renumbered = append(renumbered, c)
 			continue
 		}
@@ -224,9 +224,12 @@ func (s *cellSet) clean(fresh int64) (renumbered, relocated []cell) {
 func countCells(mcc int, cells []cell) Imported {
 	n := Imported{MCC: mcc}
 	for _, c := range cells {
-		if c.RAT == "gsm" {
+		switch c.RAT {
+		case "gsm":
 			n.GSM++
-		} else {
+		case "nr":
+			n.NR++
+		default:
 			n.LTE++
 		}
 	}
@@ -234,7 +237,7 @@ func countCells(mcc int, cells []cell) Imported {
 }
 
 // parseCells 读 OpenCellID 列顺序的 CSV: radio,mcc,net,area,cell,unit,lon,lat,range,samples,changeable,created,updated,...;
-// 首行是表头时跳过; created、updated 是 Unix 秒或 UTC 的「年-月-日 时:分:秒」; 只收 GSM 与 LTE, mccs 不为空时只收其中的 MCC
+// 首行是表头时跳过; created、updated 是 Unix 秒或 UTC 的「年-月-日 时:分:秒」; 只收 GSM、LTE 与 NR, mccs 不为空时只收其中的 MCC
 func parseCells(r io.Reader, mccs []int, sets map[int]*cellSet) error {
 	reader := csv.NewReader(r)
 	reader.FieldsPerRecord = -1
@@ -254,7 +257,7 @@ func parseCells(r io.Reader, mccs []int, sets map[int]*cellSet) error {
 			return fmt.Errorf("第 %d 行列数不够", line)
 		}
 		rat := strings.ToLower(rec[0])
-		if rat != "gsm" && rat != "lte" {
+		if rat != "gsm" && rat != "lte" && rat != "nr" {
 			continue
 		}
 		var c cell

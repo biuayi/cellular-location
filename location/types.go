@@ -39,7 +39,8 @@ type DeviceSession struct {
 	Cell      *SessionCell
 }
 
-// CellKey 标识基站位置数据里的一个小区; MCC 与 MNC 按数值, OpenCellID 不区分 MNC 的前导零
+// CellKey 标识基站位置数据里的一个小区; MCC 与 MNC 按数值, OpenCellID 不区分 MNC 的前导零;
+// NR 的 CellID 是 36 位 NCI(可达 2^36-1, 超过 LTE ECI 的 28 位范围)
 type CellKey struct {
 	RAT      string
 	MCC, MNC int
@@ -53,7 +54,7 @@ type CellSite struct {
 	RangeM   int
 }
 
-// SharedNetwork 是与 MCC、MNC 共用 LTE 基站的另一家运营商: 同一个小区在两家编号下的位置区与小区号相同
+// SharedNetwork 是与 MCC、MNC 共用基站的另一家运营商: 同一个小区在两家编号下的位置区与小区号相同, 适用 LTE 与 NR
 type SharedNetwork struct {
 	MCC, MNC, Partner int
 }

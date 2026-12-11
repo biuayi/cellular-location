@@ -1,6 +1,6 @@
 # 数据源下载与清洗
 
-原始数据统一放在 `verdon/` 目录（仓库内），清洗成品同在该目录生成。
+原始数据统一放在 `verdon/` 目录（仓库内），清洗成品按 `verdon/<mcc>/<mnc>/data.csv.gz` 拆分存放。
 自动化入口：`scripts/download-data.sh`（下载）、`scripts/clean-data.sh`（合并清洗）。
 数据源均为全球地址；覆盖范围默认 MCC 460（中国）、238（丹麦）、240（瑞典），
 在清洗阶段用 `-cells-mcc`/脚本参数筛选（`MCCS` 环境变量只影响快照与 MLS 落盘筛选）。
@@ -10,9 +10,9 @@
 | 文件（verdon/） | 来源 | 授权 | 说明 |
 |---|---|---|---|
 | `cell_towers.csv.gz` | OpenCellID 全球版，每日生成、只保留近 18 个月观测 | CC BY-SA 4.0 | 需 API Token：`OPENCELLID_TOKEN` 或 `~/.opencellid.token`；每文件每天限下载 2 次；清洗时按所选 MCC 筛选 |
-| `ocid2021-snapshot.csv.gz` | OpenCellID 2021 快照的公开镜像（ClickHouse 文档数据集），流式解压后只保留所选 MCC 与 GSM/LTE | CC BY-SA 4.0 | 原文件约 686MB，不整存；补历史小区 |
-| `mls-final.csv.gz` | Mozilla Location Service 最终导出，流式解压后只保留所选 MCC 与 GSM/LTE | CC0 | 原文件约 300MB，不整存；MLS 已停更，最终导出即定版 |
-| `merged.csv.gz` | 上述文件经 `scripts/clean-data.sh` 合并清洗的成品 | 随各源授权 | 导入库的输入；同批输入结果确定、可重复生成 |
+| `ocid2021-snapshot.csv.gz` | OpenCellID 2021 快照的公开镜像（ClickHouse 文档数据集），流式解压后只保留所选 MCC 与 GSM/LTE/NR | CC BY-SA 4.0 | 原文件约 686MB，不整存；补历史小区 |
+| `mls-final.csv.gz` | Mozilla Location Service 最终导出，流式解压后只保留所选 MCC 与 GSM/LTE/NR | CC0 | 原文件约 300MB，不整存；MLS 已停更，最终导出即定版 |
+| `<mcc>/<mnc>/data.csv.gz` | 上述文件经 `scripts/clean-data.sh` 清洗后按 MCC/MNC 拆分的成品，如 `verdon/460/1/data.csv.gz` | 随各源授权 | 导入库的输入；同批输入结果确定、可重复生成；目录名中的 mnc 按数据原值（不补前导零） |
 
 下载地址：
 
@@ -36,11 +36,11 @@ radio,mcc,net,area,cell,unit,lon,lat,range,samples,changeable,created,updated,av
 ## 清洗方法
 
 `scripts/clean-data.sh` 调用 `cmd/merge-cells`（即 `location.MergeFiles`），对
-`verdon/` 里全部原始文件（可加文件参数）合并并依次清洗，输出 `verdon/merged.csv.gz`：
+全球原始文件先按 (mcc,mnc) 切片，再逐个 (mcc,mnc) 合并各源切片并清洗，输出 `verdon/<mcc>/<mnc>/data.csv.gz`（不再生成合并大文件）：
 
-1. 只收 GSM/LTE 行，可用 `-cells-mcc` 按 MCC 筛选；
+1. 只收 GSM/LTE/NR 行，脚本参数可限定所处理 MCC（缺省全球全部）；
 2. 同一小区多来源时保留 `updated` 较新者（相同取后加入者），冲突只采用最新数据；
-3. 规则一（仅 LTE）：同一 MCC+MNC 下同一 `cell_id` 出现在多个位置区时只留最新一条；
+3. 规则一（仅 LTE/NR）：同一 MCC+MNC 下同一 `cell_id` 出现在多个位置区时只留最新一条；
 4. 规则二：以近 5 年更新过的小区在各位置区的中心为参照，离中心超过 100 km 的旧小区丢弃。
 
 `-cells-asof YYYY-MM-DD` 指定判断「近 5 年」的基准日期，缺省为当天（UTC）。
@@ -52,6 +52,6 @@ radio,mcc,net,area,cell,unit,lon,lat,range,samples,changeable,created,updated,av
 
 ```sh
 scripts/download-data.sh        # 已存在文件自动跳过; FORCE=1 强制重下
-scripts/clean-data.sh           # 生成 verdon/merged.csv.gz 并打印每 MCC 保留/丢弃计数
+scripts/clean-data.sh           # 生成 verdon/<mcc>/<mnc>/data.csv.gz 并打印文件数
 sha256sum verdon/*.csv.gz       # 与 verdon/SHA256SUMS 比对(仓库内留存的校验清单)
 ```

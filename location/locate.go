@@ -49,7 +49,7 @@ const (
 // minCellRangeM 是小区覆盖半径与各级误差半径的下限; 来源里更小的值多是观测点太少, 不代表覆盖范围
 const minCellRangeM = 1000
 
-// 设备离小区库内坐标的偏差按二维正态估计: LTE 小区 RSRP 不低于 strongRSRP 时标准差取 strongSigmaM, 每弱 sigmaDecadeDB 分贝放大到 10 倍
+// 设备离小区库内坐标的偏差按二维正态估计: LTE/NR 小区 RSRP 不低于 strongRSRP 时标准差取 strongSigmaM, 每弱 sigmaDecadeDB 分贝放大到 10 倍
 const (
 	strongRSRP    = -85
 	strongSigmaM  = 150
@@ -79,19 +79,19 @@ type candidate struct {
 	rsrp *int
 }
 
-// sharedNetworks 是共用 LTE 基站的运营商: 中国联通与中国电信, 中国移动与中国广电
+// sharedNetworks 是共用基站的运营商: 中国联通与中国电信, 中国移动与中国广电; LTE 与 NR 同样适用
 var sharedNetworks = []SharedNetwork{
 	{MCC: 460, MNC: 1, Partner: 11}, {MCC: 460, MNC: 11, Partner: 1},
 	{MCC: 460, MNC: 0, Partner: 15}, {MCC: 460, MNC: 15, Partner: 0},
 }
 
 // candidates 列出服务小区与邻区, 同一 lac 加 cell_id 以不同 MNC 出现多行时都留着, 由 Locate 取第一个查得到的;
-// LTE 下注册的运营商与别家共用基站时, 服务小区紧接着按另一家的编号再列一行
+// LTE/NR 下注册的运营商与别家共用基站时, 服务小区紧接着按另一家的编号再列一行
 func candidates(n SessionNetwork, c SessionCell) []candidate {
 	serving := cellKey(n.RAT, n.MCC, n.MNC, c.LAC, c.CellID)
 	out := []candidate{{key: serving, rsrp: c.RSRP}}
 	for _, s := range sharedNetworks {
-		if serving.RAT == "lte" && s.MCC == serving.MCC && s.MNC == serving.MNC {
+		if (serving.RAT == "lte" || serving.RAT == "nr") && s.MCC == serving.MCC && s.MNC == serving.MNC {
 			shared := serving
 			shared.MNC = s.Partner
 			out = append(out, candidate{key: shared, rsrp: c.RSRP})
@@ -121,11 +121,11 @@ func Keys(n *SessionNetwork, c *SessionCell) []CellKey {
 	return out
 }
 
-// UnmatchedLTE 列出没查到的 LTE 小区, 它们再不看 lac 只按小区号找一次; 运营商改过位置区编号时旧数据里的 lac 与设备报的不同
+// UnmatchedLTE 列出没查到的 LTE/NR 小区, 它们再不看 lac 只按小区号找一次; 运营商改过位置区编号时旧数据里的 lac 与设备报的不同
 func UnmatchedLTE(keys []CellKey, sites map[CellKey]CellSite) []CellKey {
 	var out []CellKey
 	for _, k := range keys {
-		if _, ok := sites[k]; !ok && k.RAT == "lte" {
+		if _, ok := sites[k]; !ok && (k.RAT == "lte" || k.RAT == "nr") {
 			out = append(out, k)
 		}
 	}
@@ -146,6 +146,7 @@ func Areas(n *SessionNetwork, c *SessionCell) []AreaKey {
 }
 
 // Sites 列出一次 LTE 会话服务小区与邻区所在的基站, 服务小区的在前, 邻区按 RSRP 从强到弱, 没报 RSRP 的在后; 不是 LTE 时为空
+// NR 不按基站近似: NCI 高位是 gNB ID、低位是小区号, 切分位数由运营商配置(4~14 位), 没有固定移位可分出同基站的扇区
 func Sites(n *SessionNetwork, c *SessionCell) []SiteKey {
 	if n == nil || c == nil || n.RAT != "lte" {
 		return nil
@@ -250,7 +251,7 @@ func Locate(n *SessionNetwork, c *SessionCell, k Known) *Location {
 			continue
 		}
 		seen[id] = true
-		// 只有 LTE 的小区号分得出基站, 其他制式都当作同一个基站
+		// 只有 LTE 的小区号分得出基站, NR 的 NCI 切分随运营商而变、其他制式都当作同一个基站
 		var base int64
 		if n.RAT == "lte" {
 			base = cand.key.CellID >> 8
@@ -311,9 +312,9 @@ func Locate(n *SessionNetwork, c *SessionCell, k Known) *Location {
 	return loc
 }
 
-// cellSigmaM 是设备离小区库内坐标的偏差标准差: LTE 报了 RSRP 时按信号强弱取, 否则按覆盖半径折算
+// cellSigmaM 是设备离小区库内坐标的偏差标准差: LTE/NR 报了 RSRP 时按信号强弱取, 否则按覆盖半径折算
 func cellSigmaM(rat string, site CellSite, rsrp *int) float64 {
-	if rat != "lte" || rsrp == nil {
+	if (rat != "lte" && rat != "nr") || rsrp == nil {
 		return float64(max(site.RangeM, minCellRangeM)) / rangeSigmas
 	}
 	return strongSigmaM * math.Pow(10, float64(max(strongRSRP-*rsrp, 0))/sigmaDecadeDB)

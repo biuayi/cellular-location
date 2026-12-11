@@ -206,7 +206,7 @@ func (s *Store) PendingCellLookups(_ context.Context, retryBefore time.Time, lim
 			}
 		}
 		// LTE 服务小区问过且查不到时, 共用基站另一家编号下的同一小区也列入
-		if sess.Network.RAT == "lte" && sess.Cell != nil {
+		if (sess.Network.RAT == "lte" || sess.Network.RAT == "nr") && sess.Cell != nil {
 			own := key(sess.Network.RAT, sess.Network.MCC, sess.Network.MNC, sess.Cell.LAC, sess.Cell.CellID)
 			for _, p := range shared {
 				if p.MCC == own.MCC && p.MNC == own.MNC {

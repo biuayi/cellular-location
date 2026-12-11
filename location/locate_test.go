@@ -99,8 +99,9 @@ func TestLocatePrefersSameSiteSectorsBeforeArea(t *testing.T) {
 		}
 	}
 	gsm := &SessionNetwork{RAT: "gsm", MCC: "460", MNC: "01"}
+	nr := &SessionNetwork{RAT: "nr", MCC: "460", MNC: "01"}
 	shared := SiteKey{AreaKey: AreaKey{RAT: "lte", MCC: 460, MNC: 11, LAC: 29956}, ENB: 861223}
-	if Sites(gsm, c) != nil || !slices.Equal(Sites(n, c), []SiteKey{site, shared}) {
+	if Sites(gsm, c) != nil || Sites(nr, c) != nil || !slices.Equal(Sites(n, c), []SiteKey{site, shared}) {
 		t.Fatalf("只对 LTE 按基站近似: %+v", Sites(n, c))
 	}
 }
@@ -301,7 +302,12 @@ func TestLocateLooksUpServingCellUnderSharedNetwork(t *testing.T) {
 	}
 	gsm := &SessionNetwork{RAT: "gsm", MCC: "460", MNC: "00"}
 	if got := Keys(gsm, c); !slices.Equal(got, []CellKey{{RAT: "gsm", MCC: 460, MNC: 0, LAC: 30024, CellID: 227593396}}) {
-		t.Fatalf("不是 LTE 时只查自己的: %+v", got)
+		t.Fatalf("GSM 时只查自己的: %+v", got)
+	}
+	nrNet := &SessionNetwork{RAT: "nr", MCC: "460", MNC: "01"}
+	wantNR := []CellKey{{RAT: "nr", MCC: 460, MNC: 1, LAC: 30024, CellID: 227593396}, {RAT: "nr", MCC: 460, MNC: 11, LAC: 30024, CellID: 227593396}}
+	if got := Keys(nrNet, c); !slices.Equal(got, wantNR) {
+		t.Fatalf("NR 共用基站时服务小区按另一家编号再查: %+v", got)
 	}
 }
 
@@ -322,6 +328,7 @@ func TestLocateRangeFollowsSignalAndAgreement(t *testing.T) {
 		{"同一基站的两个扇区没有别的基站印证", "lte", 256, 257, ptr(-85), 0.002, 1000},
 		{"没报信号强度时按覆盖半径折算", "lte", 256, 512, nil, 0.002, 707},
 		{"不是 LTE 时不看信号强度, 也分不出基站", "gsm", 256, 512, ptr(-60), 0.002, 1000},
+		{"NR 按信号强度加权, 基站分不出按单基站下限", "nr", 575422526, 575422546, ptr(-85), 0.002, 1000},
 	}
 	for _, tc := range cases {
 		n := &SessionNetwork{RAT: tc.rat, MCC: "460", MNC: "01"}
@@ -490,6 +497,24 @@ func TestMergeFilesCleansRenumberedAndRelocatedCells(t *testing.T) {
 	}
 	if !slices.Equal(lte, want) {
 		t.Fatalf("留下的 LTE %+v", lte)
+	}
+}
+
+// NR 行被收录并计数, 同一 NCI 在多个位置区时只留最新一条; UMTS 仍不收
+func TestMergeFilesIncludesNR(t *testing.T) {
+	in := filepath.Join(t.TempDir(), "in.csv")
+	old, newer := 1704067200, 1735689600
+	if err := os.WriteFile(in, []byte(strings.Join([]string{
+		fmt.Sprintf("NR,460,1,100,575422526,,113.26,23.13,1000,1,,%d,%d,", old, old),
+		fmt.Sprintf("NR,460,1,200,575422526,,113.27,23.14,1000,1,,%d,%d,", newer, newer),
+		fmt.Sprintf("UMTS,460,1,100,5,,113.26,23.13,1000,1,,%d,%d,", newer, newer),
+	}, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	merged, err := MergeFiles([]string{in}, nil, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), &out)
+	if err != nil || !slices.Equal(merged.Kept, []Imported{{MCC: 460, NR: 1}}) || !slices.Equal(merged.Renumbered, []Imported{{MCC: 460, NR: 1}}) {
+		t.Fatalf("合并 %+v %v", merged, err)
 	}
 }
 
