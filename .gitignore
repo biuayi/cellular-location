@@ -1,0 +1,6 @@
+# 原始全球数据源体积大, 不入 git; 清洗成品 merged.csv.gz 入库
+verdon/cell_towers.csv.gz
+verdon/ocid2021-snapshot.csv.gz
+verdon/mls-final.csv.gz
+verdon/*.tmp
+.merge-cells-*
