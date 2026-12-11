@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>小区定位地图 Demo</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css">
+<link rel="stylesheet" href="./map.css">
+<style>
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; margin: 24px; color: #1f2328; }
+  main { max-width: 620px; margin: 0 auto; }
+  h1 { font-size: 18px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 12px 0; }
+  .controls label { display: grid; gap: 4px; font-size: 13px; }
+  .controls input { width: 130px; padding: 4px 8px; }
+  .presets button, .controls button { padding: 5px 12px; cursor: pointer; }
+  .meta { font-size: 13px; color: #57606a; margin-top: 8px; }
+</style>
+<script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+<script src="./map.js"></script>
+</head>
+<body>
+<main>
+  <h1>蜂窝小区定位地图 Demo</h1>
+  <p>地图组件抽取自 eim-webui 的 <code>LocationMap</code>：非交互底图 + 误差圆 + 比例尺 + 署名自动收起。
+     坐标样例来自本仓测试夹具；任意输入经纬度与误差半径即可预览。</p>
+
+  <div class="controls presets" role="group" aria-label="样例">
+    <button type="button" data-preset="cell">按小区 (cell)</button>
+    <button type="button" data-preset="site">按基站 (site)</button>
+    <button type="button" data-preset="area">按位置区 (area)</button>
+  </div>
+
+  <form class="controls" id="coords">
+    <label>纬度 lat <input name="lat" type="number" step="any" required value="23.133831"></label>
+    <label>经度 lon <input name="lon" type="number" step="any" required value="113.266539"></label>
+    <label>误差半径 range_m <input name="range" type="number" step="any" min="1" required value="260"></label>
+    <button type="submit">定位</button>
+  </form>
+
+  <figure class="diagram-map" id="mapFigure" aria-label="">
+    <div class="diagram-map-canvas" id="mapCanvas" aria-hidden="true"></div>
+    <svg class="diagram-map-overlay" aria-hidden="true">
+      <circle class="diagram-map-range" id="rangeCircle" cx="50%" cy="50%" r="56"></circle>
+      <circle class="diagram-map-center" cx="50%" cy="50%" r="4"></circle>
+    </svg>
+    <div class="diagram-map-scale">
+      <span class="diagram-map-scale-bar" id="scaleBar"></span>
+      <span id="scaleLabel"></span>
+    </div>
+    <span class="diagram-map-note" id="mapNote" role="status" hidden></span>
+    <div class="diagram-map-attribution">
+      <span id="attributionText">地图来自 <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a>、<a href="https://www.openmaptiles.org/" target="_blank" rel="noreferrer">© OpenMapTiles</a>、<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>；位置数据来自 OpenCellID(CC BY-SA 4.0)、Mozilla 位置服务(CC0) 与 beaconDB</span>
+      <button class="diagram-map-attribution-toggle" id="attributionToggle" type="button" aria-expanded="true" aria-label="地图署名">ⓘ</button>
+    </div>
+  </figure>
+
+  <p class="meta" id="meta"></p>
+</main>
+
+<script>
+  const PRESETS = {
+    cell: { lat: 23.133831, lon: 113.266539, rangeMeters: 260, basis: 'cell' },
+    site: { lat: 23.13, lon: 113.27, rangeMeters: 1200, basis: 'site' },
+    area: { lat: 23.134, lon: 113.278, rangeMeters: 3000, basis: 'area' },
+  };
+
+  const figure = document.getElementById('mapFigure');
+  const canvas = document.getElementById('mapCanvas');
+  const note = document.getElementById('mapNote');
+  const rangeCircle = document.getElementById('rangeCircle');
+  const scaleBar = document.getElementById('scaleBar');
+  const scaleLabel = document.getElementById('scaleLabel');
+  const meta = document.getElementById('meta');
+  const attributionText = document.getElementById('attributionText');
+  const attributionToggle = document.getElementById('attributionToggle');
+  const form = document.getElementById('coords');
+
+  let current = null;
+  let attributionTimer = null;
+  let attributionOpen = true;
+
+  function setAttributionOpen(open) {
+    attributionOpen = open;
+    attributionText.hidden = !open;
+    attributionToggle.setAttribute('aria-expanded', String(open));
+  }
+  attributionToggle.addEventListener('click', () => setAttributionOpen(!attributionOpen));
+
+  function formatScale(meters) {
+    return meters >= 1000 ? `${meters / 1000} km` : `${meters} m`;
+  }
+
+  function showLocation({ lat, lon, rangeMeters, basis }) {
+    current?.destroy();
+    canvas.innerHTML = '';
+    note.hidden = true;
+    setAttributionOpen(true);
+    window.clearTimeout(attributionTimer);
+
+    current = createLocationMap(canvas, {
+      lat, lon, rangeMeters,
+      locale: 'zh-CN',
+      onState(state) {
+        figure.dataset.state = state;
+        if (state === 'loading') {
+          note.hidden = false;
+          note.textContent = '地图载入中';
+        } else if (state === 'unavailable') {
+          note.hidden = false;
+          note.textContent = '地图无法使用';
+          canvas.remove();
+        } else {
+          note.hidden = true;
+          attributionTimer = window.setTimeout(() => setAttributionOpen(false), 5000);
+        }
+      },
+    });
+
+    rangeCircle.setAttribute('r', String(rangeMeters / current.metersPerPixel));
+    scaleBar.style.width = `${current.scaleMeters / current.metersPerPixel}px`;
+    scaleLabel.textContent = formatScale(current.scaleMeters);
+    figure.setAttribute('aria-label', `估计位置 ${lat}, ${lon}，误差半径 ${rangeMeters} 米`);
+    meta.textContent = `basis=${basis ?? '(自定义)'} · zoom=${current.zoom.toFixed(2)} · ` +
+      `范围圆半径=${(rangeMeters / current.metersPerPixel).toFixed(1)}px · 比例尺=${formatScale(current.scaleMeters)}`;
+    form.lat.value = lat;
+    form.lon.value = lon;
+    form.range.value = rangeMeters;
+  }
+
+  document.querySelectorAll('[data-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => showLocation(PRESETS[btn.dataset.preset]));
+  });
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    showLocation({
+      lat: Number(form.lat.value),
+      lon: Number(form.lon.value),
+      rangeMeters: Number(form.range.value),
+      basis: null,
+    });
+  });
+
+  showLocation(PRESETS.cell);
+</script>
+</body>
+</html>

@@ -17,6 +17,7 @@ OpenCellID（CC BY-SA 4.0）与 Mozilla Location Service 最终导出（CC0）�
 | `cellocation` | cellocation 单小区补查客户端（仅 MCC 460） |
 | `memorystore` | 不依赖数据库的内存存储实现，仅作示例与测试参考；生产环境按 `docs/schema.sql` 自行实现 `location.SiteStore` 等接口 |
 | `cmd/merge-cells` | 离线合并命令行：多个 OpenCellID 列序 CSV/gzip → 一份清洗后的 gzip 成品 |
+| `demo/` | 地图前端小 demo（抽取自 eim-webui 的 LocationMap）：静态页，见 `demo/README.md` |
 
 ## 核心用法
 

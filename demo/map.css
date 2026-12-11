@@ -1,0 +1,95 @@
+/* 地图小组件样式: 从 eim-webui diagram.css 的 .diagram-map* 抽取, 颜色变量改为固定值 */
+.diagram-map {
+  --diagram-map-tone: #2563eb;
+  position: relative;
+  height: 200px;
+  margin: 0;
+  overflow: hidden;
+  border-radius: 8px;
+  color: #1f2328;
+  background-color: #f0f0f0;
+  background-image:
+    linear-gradient(rgba(0, 0, 0, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.08) 1px, transparent 1px);
+  background-position: center;
+  background-size: 32px 32px;
+}
+
+.diagram-map-canvas {
+  width: 100%;
+  height: 100%;
+}
+
+.diagram-map-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.diagram-map-range {
+  fill: color-mix(in srgb, var(--diagram-map-tone) 32%, transparent);
+  stroke: #fff;
+  stroke-width: 2px;
+}
+
+.diagram-map-center {
+  fill: var(--diagram-map-tone);
+  stroke: #fff;
+  stroke-width: 2px;
+}
+
+.diagram-map-scale,
+.diagram-map-note,
+.diagram-map-attribution {
+  position: absolute;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 16px;
+  background: rgba(255, 255, 255, 0.85);
+}
+
+.diagram-map-scale {
+  bottom: 8px;
+  left: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.diagram-map-scale-bar {
+  height: 4px;
+  border: 1px solid currentcolor;
+  border-top: none;
+}
+
+.diagram-map-note {
+  top: 8px;
+  left: 8px;
+}
+
+.diagram-map-attribution {
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 16px);
+  color: #1f2328;
+}
+
+.diagram-map-attribution a {
+  color: inherit;
+}
+
+.diagram-map-attribution-toggle {
+  display: inline-flex;
+  padding: 0;
+  border: none;
+  color: inherit;
+  font-size: 14px;
+  background: none;
+  cursor: pointer;
+}
