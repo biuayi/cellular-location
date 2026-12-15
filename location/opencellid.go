@@ -35,7 +35,7 @@ const (
 // Merged 是一次合并的小区数, 各项按 MCC 排
 type Merged struct {
 	Kept []Imported
-	// Renumbered 是同一 MCC、MNC 下同一 LTE/NR 小区号出现在多个位置区时丢掉的较旧记录
+	// Renumbered 是同一制式、MCC、MNC 下同一 LTE/NR 小区号出现在多个位置区时丢掉的较旧记录
 	Renumbered []Imported
 	// Relocated 是离同一位置区新小区中心太远而丢掉的旧小区
 	Relocated []Imported
@@ -78,8 +78,9 @@ func MergeFiles(paths []string, mccs []int, asOf time.Time, w io.Writer) (Merged
 }
 
 // ImportFiles 读 OpenCellID 列顺序的小区文件(通常是 MergeFiles 写出的成品), 按 MCC 整批替换这个 MCC 的小区; 一个 MCC 写入失败即停, 已写入的 MCC 保留
+// 发布分片按随附的 SHA256SUMS 验证每个 MCC 的输入完整性；非分片由调用方保证覆盖整个 MCC。
 func ImportFiles(ctx context.Context, store CellSiteStore, paths []string) ([]Imported, error) {
-	sets, err := readFiles(paths, nil)
+	sets, err := readImportFiles(ctx, paths)
 	if err != nil {
 		return nil, err
 	}
@@ -172,22 +173,23 @@ func (s *cellSet) rows() []CellSiteRow {
 	return out
 }
 
-// clean 丢掉同一 LTE/NR 小区号在其他位置区的较旧记录, 再丢掉离同一位置区新小区中心太远的旧小区; fresh 及以后更新过的是新小区
+// clean 按制式丢掉同一 LTE/NR 小区号在其他位置区的较旧记录, 再丢掉离同一位置区新小区中心太远的旧小区; fresh 及以后更新过的是新小区
 func (s *cellSet) clean(fresh int64) (renumbered, relocated []cell) {
 	type id struct {
+		rat    string
 		mnc    int
 		cellID int64
 	}
 	newest := map[id]int{}
 	for i, c := range s.cells {
-		k := id{c.MNC, c.CellID}
+		k := id{c.RAT, c.MNC, c.CellID}
 		if j, ok := newest[k]; (c.RAT == "lte" || c.RAT == "nr") && (!ok || c.updated >= s.cells[j].updated) {
 			newest[k] = i
 		}
 	}
 	var kept []cell
 	for i, c := range s.cells {
-		if (c.RAT == "lte" || c.RAT == "nr") && newest[id{c.MNC, c.CellID}] != i {
+		if (c.RAT == "lte" || c.RAT == "nr") && newest[id{c.RAT, c.MNC, c.CellID}] != i {
 			renumbered = append(renumbered, c)
 			continue
 		}

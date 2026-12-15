@@ -1,6 +1,6 @@
 # 数据源下载与清洗
 
-原始数据统一放在 `verdon/` 目录（仓库内），清洗成品按 `verdon/<mcc>/<mnc>/data.csv.gz` 拆分存放。
+原始输入需另行下载，默认保存在 `verdon/`（不提交到 Git）；仓库随附按 MCC/MNC 拆分的清洗成品 `verdon/<mcc>/<mnc>/data.csv.gz`。
 自动化入口：`scripts/download-data.sh`（下载）、`scripts/clean-data.sh`（合并清洗）。
 数据源均为全球地址；覆盖范围默认 MCC 460（中国）、238（丹麦）、240（瑞典），
 在清洗阶段用 `-cells-mcc`/脚本参数筛选（`MCCS` 环境变量只影响快照与 MLS 落盘筛选）。
@@ -48,10 +48,28 @@ radio,mcc,net,area,cell,unit,lon,lat,range,samples,changeable,created,updated,av
 
 清洗后用 `location.ImportFiles` 按 MCC 整批替换导入 `cell_location`（见 `docs/schema.sql`）。
 
-## 复现与核验
+## 构建与校验
+
+`scripts/clean-data.sh` 要求三份源文件齐备。它先在临时目录生成并核验分片，再切换成品目录。
+不带参数时全量重建，不保留过期分片；指定 MCC 时只重建指定范围，其他分片必须匹配上次的清单。
+失败批次不会发布。请勿对同一个输出目录同时运行多次下载或清洗。
 
 ```sh
-scripts/download-data.sh        # 已存在文件自动跳过; FORCE=1 强制重下
-scripts/clean-data.sh           # 生成 verdon/<mcc>/<mnc>/data.csv.gz 并打印文件数
-sha256sum verdon/*.csv.gz       # 与 verdon/SHA256SUMS 比对(仓库内留存的校验清单)
+scripts/download-data.sh
+scripts/clean-data.sh               # 全量清洗
+# scripts/clean-data.sh 460         # 仅重新生成 MCC 460
 ```
+
+`verdon/SHA256SUMS` 的路径相对于 `verdon/`。仅检验仓库随附的分片，不需要先下载源文件：
+
+```sh
+(
+    cd verdon || exit 1
+    awk '$2 ~ /^[0-9]+\/[0-9]+\/data\.csv\.gz$/ { print }' SHA256SUMS |
+        sha256sum --check --strict
+)
+```
+
+导入时，`location.ImportFiles` 按 MCC 整批替换，须传入清单列出的该 MCC 的全部分片。
+复现某一批次需原批次实际使用的输入文件和 UTC 基准日期（通过 `CELLS_ASOF` 指定）。
+局部构建保留未请求范围的原分片；新清单中的源文件摘要只记录本次输入，不代表所有保留分片均从这些输入生成。
