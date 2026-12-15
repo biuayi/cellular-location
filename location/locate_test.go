@@ -549,3 +549,42 @@ func TestMergeFilesCleanTieAndFreshBoundary(t *testing.T) {
 		t.Fatalf("留下 %+v %v", keys, err)
 	}
 }
+
+func TestMergeFilesKeepsLTEAndNRWithEqualCellIDs(t *testing.T) {
+	dir := t.TempDir()
+	in := filepath.Join(dir, "cells.csv")
+	if err := os.WriteFile(in, []byte(strings.Join([]string{
+		"LTE,460,1,10,12345,,113.2,23.1,1000,2,,1710000000,1720000000,",
+		"LTE,460,1,11,12345,,113.3,23.2,1000,2,,1710000000,1730000000,",
+		"NR,460,1,20,12345,,113.4,23.3,1000,2,,1710000000,1740000000,",
+	}, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	merged, err := MergeFiles([]string{in}, nil, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), &out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(merged.Renumbered, []Imported{{MCC: 460, LTE: 1}}) {
+		t.Fatalf("换区统计 = %+v", merged.Renumbered)
+	}
+	product := filepath.Join(dir, "merged.csv.gz")
+	if err := os.WriteFile(product, out.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sets, err := readFiles([]string{product}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys []CellKey
+	for _, row := range sets[460].rows() {
+		keys = append(keys, row.CellKey)
+	}
+	want := []CellKey{
+		{RAT: "lte", MCC: 460, MNC: 1, LAC: 11, CellID: 12345},
+		{RAT: "nr", MCC: 460, MNC: 1, LAC: 20, CellID: 12345},
+	}
+	if !slices.Equal(keys, want) {
+		t.Fatalf("留下 %+v, 预期 %+v", keys, want)
+	}
+}

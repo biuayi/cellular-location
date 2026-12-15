@@ -25,8 +25,14 @@ OpenCellID（CC BY-SA 4.0）与 Mozilla Location Service 最终导出（CC0）�
 store := memorystore.New() // 或你自己的 SiteStore + CellLookupStore 实现
 ctx := context.Background()
 
-// 1. 离线导入: 按 MCC 整批替换
-_, err := location.ImportFiles(ctx, store, []string{"verdon/460/1/data.csv.gz"})
+// 1. 离线导入：按 MCC 整批替换，传入该 MCC 的完整分片。
+paths, err := filepath.Glob("verdon/460/*/data.csv.gz")
+if err != nil {
+    return err
+}
+if _, err := location.ImportFiles(ctx, store, paths); err != nil {
+    return err
+}
 
 // 2. 定位: 服务小区与邻区 + 可选同设备历史会话(借邻区)
 network := &location.SessionNetwork{RAT: "lte", MCC: "460", MNC: "01"}
@@ -38,6 +44,8 @@ cell := &location.SessionCell{
 loc, err := location.LocateSession(ctx, store, startedAt, network, cell, history)
 // loc.Basis: "cell" | "site" | "area" | ""; 无坐标时只有国家/运营商
 ```
+
+发布分片须与同批次的 `verdon/SHA256SUMS` 一起使用。传入非分片文件时，由调用方确保它们覆盖待替换 MCC 的全部数据。
 
 补查由业务侧定时调用 `location.NewLookup(store, sources, now).RunOnce(ctx)`，
 把会话中未收录的小区逐个问外部服务（beaconDB 在前、cellocation 仅 460 在后），
